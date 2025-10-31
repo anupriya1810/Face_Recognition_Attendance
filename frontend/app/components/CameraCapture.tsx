@@ -14,6 +14,7 @@ interface CameraCaptureProps {
   singleShot?: boolean;
   isLiveMode?: boolean;
   facesData?: FaceData[];
+  serverUrl?: string;
 }
 
 const CameraCapture: React.FC<CameraCaptureProps> = ({
@@ -22,6 +23,7 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({
   singleShot = false,
   isLiveMode = false,
   facesData = [],
+  serverUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://ec2-13-60-89-77.eu-north-1.compute.amazonaws.com:5000'
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -52,7 +54,29 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({
     setCameraStatus("stopped");
   };
 
-  const capture = () => {
+  const processImage = async (dataUrl: string) => {
+    try {
+      const response = await fetch(`${serverUrl}/api/process-image`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ image: dataUrl })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Server responded with ${response.status}`);
+      }
+
+      const result = await response.json();
+      return result;
+    } catch (error) {
+      console.error('Error processing image:', error);
+      return null;
+    }
+  };
+
+  const capture = async () => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas || cameraStatus !== "active") return;
@@ -64,26 +88,52 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({
 
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    // Draw rectangles and IDs
-    facesData.forEach((face) => {
-      const [x, y, w, h] = face.box;
-      ctx.strokeStyle = face.match ? "lime" : "red";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x, y, w, h);
-
-      if (face.match) {
-        ctx.fillStyle = "lime";
-        ctx.font = "16px Arial";
-        ctx.fillText(`${face.match.name} (${face.match.user_id})`, x, y - 5);
-      } else {
-        ctx.fillStyle = "red";
-        ctx.font = "16px Arial";
-        ctx.fillText("Unknown", x, y - 5);
-      }
-    });
-
     const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
-    onCapture(dataUrl);
+    
+    // Send image to server for processing
+    if (isLiveMode) {
+      const result = await processImage(dataUrl);
+      if (result && result.success) {
+        // Draw rectangles and IDs based on server response
+        result.faces.forEach((face: any) => {
+          const [x, y, w, h] = face.box;
+          ctx.strokeStyle = face.match ? "lime" : "red";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x, y, w, h);
+
+          if (face.match) {
+            ctx.fillStyle = "lime";
+            ctx.font = "16px Arial";
+            ctx.fillText(`${face.match.name} (${face.match.user_id})`, x, y - 5);
+          } else {
+            ctx.fillStyle = "red";
+            ctx.font = "16px Arial";
+            ctx.fillText("Unknown", x, y - 5);
+          }
+        });
+      }
+    } else {
+      // Draw rectangles and IDs from props
+      facesData.forEach((face) => {
+        const [x, y, w, h] = face.box;
+        ctx.strokeStyle = face.match ? "lime" : "red";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+
+        if (face.match) {
+          ctx.fillStyle = "lime";
+          ctx.font = "16px Arial";
+          ctx.fillText(`${face.match.name} (${face.match.user_id})`, x, y - 5);
+        } else {
+          ctx.fillStyle = "red";
+          ctx.font = "16px Arial";
+          ctx.fillText("Unknown", x, y - 5);
+        }
+      });
+    }
+
+    const finalDataUrl = canvas.toDataURL("image/jpeg", 0.8);
+    onCapture(finalDataUrl);
   };
 
   useEffect(() => {

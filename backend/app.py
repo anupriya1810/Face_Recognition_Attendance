@@ -12,6 +12,7 @@ import numpy as np
 
 # Blueprint imports
 from auth.routes import auth_bp
+from routes.camera import camera_bp
 
 # Optional student/teacher blueprints
 try:
@@ -169,7 +170,7 @@ model_manager = ModelManager()
 
 # Flask app
 app = Flask(__name__)
-CORS(app)
+CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 # Configure Flask app with database and model instances
 app.config["DB"] = db
@@ -199,6 +200,7 @@ def health_check():
 
 # Register blueprints
 app.register_blueprint(auth_bp)
+app.register_blueprint(camera_bp)  # Register the camera blueprint
 
 if student_registration_bp:
     app.register_blueprint(student_registration_bp)
